@@ -45,9 +45,17 @@ go build ./cmd/toggl-daily-summary
 {
   "api_token": "YOUR_TOGGL_API_TOKEN",
   "workspace_id": "1234567",
-  "base_url": "https://api.track.toggl.com/api/v9"
+  "base_url": "https://api.track.toggl.com/api/v9",
+  "tag_sort_order": ["開発", "会議"]
 }
 ```
+
+`tag_sort_order`（任意）:
+
+- `default` 形式の一覧を、指定したタグの順に並べます。省略時はタグの合計時間の降順です
+- 指定したタグの後に、指定していないタグが合計時間の降順で並び、タグなしは最下部に並びます
+- 複数タグの組み合わせは、その中で最も前に指定されたタグの位置に並びます
+- `default` 形式のみに適用されます
 
 環境変数の上書き:
 
@@ -90,7 +98,7 @@ toggl-daily-summary --date 2026-1-10 --separate-task-projects
 - `--format` は `default` / `detail` 以外はエラーになります
 - `--daily` は日跨ぎエントリを日別に分割します
 - タスク一覧は同名タスクをプロジェクト横断で合算します（`--separate-task-projects` でプロジェクト別に分割）
-- `default` 形式の一覧はタグの合計時間の降順に並びます（タグなしは最下部、複数タグは組み合わせごとに1グループ）。タグ名は出力しません
+- `default` 形式の一覧はタグの合計時間の降順に並びます（タグなしは最下部、複数タグは組み合わせごとに1グループ）。`tag_sort_order` で順序を指定できます。タグ名は出力しません
 - 実行中タスク（duration < 0）は集計から除外します
 - HTTP タイムアウトは 10 秒固定です
 

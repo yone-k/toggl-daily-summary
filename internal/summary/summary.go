@@ -9,8 +9,10 @@ import (
 )
 
 const (
-	dateLayout = "2006-01-02"
-	noTagKey   = ""
+	dateLayout           = "2006-01-02"
+	noTagKey             = ""
+	tagKeySeparator      = "\x00"
+	unorderedTagPosition = math.MaxInt
 )
 
 type Entry struct {
@@ -79,6 +81,7 @@ type AggregateOptions struct {
 	Daily                  bool
 	Location               *time.Location
 	SeparateTasksByProject bool
+	TagOrder               []string
 }
 
 func Aggregate(entries []Entry, opts AggregateOptions) []Bucket {
@@ -89,6 +92,7 @@ func Aggregate(entries []Entry, opts AggregateOptions) []Bucket {
 
 	daily := opts.Daily
 	separateTasks := opts.SeparateTasksByProject
+	tagPositions := buildTagPositions(opts.TagOrder)
 
 	type taskMap map[string]time.Duration
 	type projectMap map[string]taskMap
@@ -186,7 +190,7 @@ func Aggregate(entries []Entry, opts AggregateOptions) []Bucket {
 			return projectBuckets[i].Total > projectBuckets[j].Total
 		})
 
-		projectRanks, taskRanks := rankByTag(tagGroups[dateKey])
+		projectRanks, taskRanks := rankByTag(tagGroups[dateKey], tagPositions)
 
 		projectsByTag := append([]ProjectBucket(nil), projectBuckets...)
 		sort.Slice(projectsByTag, func(i, j int) bool {
@@ -385,18 +389,47 @@ func buildTagKey(tags []string) string {
 	}
 	sort.Strings(names)
 	// ", " で連結すると、それを名前に含むタグが別の組み合わせと衝突するため使わない。
-	return strings.Join(names, "\x00")
+	return strings.Join(names, tagKeySeparator)
 }
 
-func rankByTag(tags map[string]*tagAgg) (projectRanks, taskRanks map[string]int) {
+func buildTagPositions(tagOrder []string) map[string]int {
+	positions := map[string]int{}
+	for _, tag := range tagOrder {
+		name := strings.TrimSpace(tag)
+		if name == "" {
+			continue
+		}
+		if _, ok := positions[name]; !ok {
+			positions[name] = len(positions)
+		}
+	}
+	return positions
+}
+
+func tagGroupPosition(tagKey string, positions map[string]int) int {
+	position := unorderedTagPosition
+	for _, name := range strings.Split(tagKey, tagKeySeparator) {
+		if p, ok := positions[name]; ok && p < position {
+			position = p
+		}
+	}
+	return position
+}
+
+func rankByTag(tags map[string]*tagAgg, positions map[string]int) (projectRanks, taskRanks map[string]int) {
 	tagKeys := make([]string, 0, len(tags))
+	groupPositions := make(map[string]int, len(tags))
 	for key := range tags {
 		tagKeys = append(tagKeys, key)
+		groupPositions[key] = tagGroupPosition(key, positions)
 	}
 	sort.Slice(tagKeys, func(i, j int) bool {
 		a, b := tagKeys[i], tagKeys[j]
 		if (a == noTagKey) != (b == noTagKey) {
 			return b == noTagKey
+		}
+		if groupPositions[a] != groupPositions[b] {
+			return groupPositions[a] < groupPositions[b]
 		}
 		if tags[a].total != tags[b].total {
 			return tags[a].total > tags[b].total

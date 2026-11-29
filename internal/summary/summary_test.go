@@ -444,6 +444,139 @@ func TestFormatMarkdownDefaultOrdersByTag(t *testing.T) {
 	}
 }
 
+func TestFormatMarkdownDefaultOrdersByTagSortOrder(t *testing.T) {
+	jst := time.FixedZone("JST", 9*60*60)
+	at := func(hour int) time.Time {
+		return time.Date(2026, 1, 10, hour, 0, 0, 0, jst)
+	}
+
+	tests := []struct {
+		name     string
+		tagOrder []string
+		entries  []Entry
+		want     string
+	}{
+		{
+			name:     "指定したタグの順に並び、合計時間が短いタグでも先に並ぶ",
+			tagOrder: []string{"会議", "開発"},
+			entries: []Entry{
+				{Tags: []string{"開発"}, Project: "Alpha", Task: "A", Start: at(9), Duration: 3 * time.Hour},
+				{Tags: []string{"会議"}, Project: "Beta", Task: "B", Start: at(10), Duration: time.Hour},
+			},
+			want: "" +
+				"### タスク\n" +
+				"- B 1.00h\n" +
+				"- A 3.00h\n" +
+				"\n" +
+				"### プロジェクト\n" +
+				"- Beta 1.00h\n" +
+				"- Alpha 3.00h\n",
+		},
+		{
+			name:     "指定していないタグは指定したタグの後に合計時間の降順で並ぶ",
+			tagOrder: []string{"会議"},
+			entries: []Entry{
+				{Tags: []string{"開発"}, Project: "Alpha", Task: "A", Start: at(9), Duration: 2 * time.Hour},
+				{Tags: []string{"調査"}, Project: "Gamma", Task: "C", Start: at(10), Duration: 3 * time.Hour},
+				{Tags: []string{"会議"}, Project: "Beta", Task: "B", Start: at(11), Duration: time.Hour},
+			},
+			want: "" +
+				"### タスク\n" +
+				"- B 1.00h\n" +
+				"- C 3.00h\n" +
+				"- A 2.00h\n" +
+				"\n" +
+				"### プロジェクト\n" +
+				"- Beta 1.00h\n" +
+				"- Gamma 3.00h\n" +
+				"- Alpha 2.00h\n",
+		},
+		{
+			name:     "指定があってもタグなしは最下部に並ぶ",
+			tagOrder: []string{"会議"},
+			entries: []Entry{
+				{Project: "Alpha", Task: "A", Start: at(9), Duration: 5 * time.Hour},
+				{Tags: []string{"開発"}, Project: "Gamma", Task: "C", Start: at(10), Duration: 2 * time.Hour},
+				{Tags: []string{"会議"}, Project: "Beta", Task: "B", Start: at(11), Duration: time.Hour},
+			},
+			want: "" +
+				"### タスク\n" +
+				"- B 1.00h\n" +
+				"- C 2.00h\n" +
+				"- A 5.00h\n" +
+				"\n" +
+				"### プロジェクト\n" +
+				"- Beta 1.00h\n" +
+				"- Gamma 2.00h\n" +
+				"- Alpha 5.00h\n",
+		},
+		{
+			name:     "複数タグの組み合わせは最も前に指定されたタグの位置に並び、同じ位置どうしは合計時間の降順に並ぶ",
+			tagOrder: []string{"会議", "開発"},
+			entries: []Entry{
+				{Tags: []string{"開発"}, Project: "Alpha", Task: "A", Start: at(9), Duration: 4 * time.Hour},
+				{Tags: []string{"会議"}, Project: "Beta", Task: "B", Start: at(10), Duration: time.Hour},
+				{Tags: []string{"開発", "会議"}, Project: "Gamma", Task: "C", Start: at(11), Duration: 2 * time.Hour},
+			},
+			want: "" +
+				"### タスク\n" +
+				"- C 2.00h\n" +
+				"- B 1.00h\n" +
+				"- A 4.00h\n" +
+				"\n" +
+				"### プロジェクト\n" +
+				"- Gamma 2.00h\n" +
+				"- Beta 1.00h\n" +
+				"- Alpha 4.00h\n",
+		},
+		{
+			name:     "前後の空白は除去し、空文字は無視し、重複は最初の位置を採用する",
+			tagOrder: []string{" 会議 ", "", "開発", "会議"},
+			entries: []Entry{
+				{Tags: []string{"開発"}, Project: "Alpha", Task: "A", Start: at(9), Duration: 3 * time.Hour},
+				{Tags: []string{"会議"}, Project: "Beta", Task: "B", Start: at(10), Duration: time.Hour},
+			},
+			want: "" +
+				"### タスク\n" +
+				"- B 1.00h\n" +
+				"- A 3.00h\n" +
+				"\n" +
+				"### プロジェクト\n" +
+				"- Beta 1.00h\n" +
+				"- Alpha 3.00h\n",
+		},
+		{
+			name:     "空配列のときは指定なしと同じ順に並ぶ",
+			tagOrder: []string{},
+			entries: []Entry{
+				{Tags: []string{"開発"}, Project: "Alpha", Task: "A", Start: at(9), Duration: 3 * time.Hour},
+				{Tags: []string{"会議"}, Project: "Beta", Task: "B", Start: at(10), Duration: time.Hour},
+			},
+			want: "" +
+				"### タスク\n" +
+				"- A 3.00h\n" +
+				"- B 1.00h\n" +
+				"\n" +
+				"### プロジェクト\n" +
+				"- Alpha 3.00h\n" +
+				"- Beta 1.00h\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			buckets := Aggregate(tt.entries, AggregateOptions{Location: jst, TagOrder: tt.tagOrder})
+			got := FormatMarkdown(buckets, FormatOptions{
+				Format:       "default",
+				EmptyMessage: "No data",
+			})
+			if got != tt.want {
+				t.Fatalf("unexpected markdown:\n--- got ---\n%s\n--- want ---\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAggregateSeparateTasksByProjectOrdersByTag(t *testing.T) {
 	jst := time.FixedZone("JST", 9*60*60)
 	start := time.Date(2026, 1, 10, 9, 0, 0, 0, jst)

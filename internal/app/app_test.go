@@ -328,6 +328,70 @@ func TestRunOrdersByTagOnEachDayWhenDaily(t *testing.T) {
 	}
 }
 
+func TestRunOrdersByConfiguredTagSortOrder(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	configJSON := `{
+  "api_token": "token",
+  "workspace_id": "999",
+  "base_url": "http://example",
+  "tag_sort_order": ["会議", "開発"]
+}`
+	if err := os.WriteFile(configPath, []byte(configJSON), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+
+	client := &fakeTogglClient{
+		timeEntries: []toggl.TimeEntry{
+			{
+				Description: "Build",
+				Start:       time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC),
+				Duration:    3 * time.Hour,
+				ProjectName: "Alpha",
+				Tags:        []string{"開発"},
+			},
+			{
+				Description: "Standup",
+				Start:       time.Date(2026, 1, 10, 13, 0, 0, 0, time.UTC),
+				Duration:    30 * time.Minute,
+				ProjectName: "Beta",
+				Tags:        []string{"会議"},
+			},
+		},
+	}
+	opts := Options{
+		Date: "2026-01-10",
+	}
+
+	var buf bytes.Buffer
+	err = run(context.Background(), opts, cfg, runDeps{
+		client: client,
+		stdout: &buf,
+		now: func() time.Time {
+			return time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+		},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := "" +
+		"### タスク\n" +
+		"- Standup 0.50h\n" +
+		"- Build 3.00h\n" +
+		"\n" +
+		"### プロジェクト\n" +
+		"- Beta 0.50h\n" +
+		"- Alpha 3.00h\n"
+
+	if buf.String() != want {
+		t.Fatalf("unexpected output:\n--- got ---\n%s\n--- want ---\n%s", buf.String(), want)
+	}
+}
+
 func TestRunSplitsEntriesAcrossDaysWhenDaily(t *testing.T) {
 	origLoc := time.Local
 	time.Local = time.UTC
