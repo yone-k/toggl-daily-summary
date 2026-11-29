@@ -8,9 +8,10 @@ import (
 )
 
 type Config struct {
-	APIToken    string `json:"api_token"`
-	WorkspaceID string `json:"workspace_id"`
-	BaseURL     string `json:"base_url,omitempty"`
+	APIToken     string   `json:"api_token"`
+	WorkspaceID  string   `json:"workspace_id"`
+	BaseURL      string   `json:"base_url,omitempty"`
+	TagSortOrder []string `json:"tag_sort_order,omitempty"`
 }
 
 func DefaultPath() (string, error) {

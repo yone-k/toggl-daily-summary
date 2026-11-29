@@ -102,6 +102,7 @@ func run(ctx context.Context, opts Options, cfg config.Config, deps runDeps) err
 		Daily:                  opts.Daily,
 		Location:               time.Local,
 		SeparateTasksByProject: opts.SeparateTaskProjects,
+		TagOrder:               cfg.TagSortOrder,
 	})
 	output := summary.FormatMarkdown(buckets, summary.FormatOptions{
 		Daily:        opts.Daily,
